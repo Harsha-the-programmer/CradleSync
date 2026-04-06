@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CradleSync</title>
+<script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+* { transition: all 0.3s ease; }
+
+.toggle {
+    width: 60px;
+    height: 30px;
+    background: #374151;
+    border-radius: 999px;
+    position: relative;
+    cursor: pointer;
+}
+
+.toggle-circle {
+    width: 26px;
+    height: 26px;
+    background: white;
+    border-radius: 50%;
+    position: absolute;
+    top: 2px;
+    left: 2px;
+}
+
+.active-toggle {
+    background: #22c55e;
+}
+
+.active-toggle .toggle-circle {
+    transform: translateX(30px);
+}
+
+/* Smooth hide animation */
+.hidden-smooth {
+    opacity: 0;
+    max-height: 0;
+    overflow: hidden;
+}
+
+/* Visible */
+.visible-smooth {
+    opacity: 1;
+    max-height: 200px;
+}
+
+@keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(59,130,246,0.7); }
+    70% { box-shadow: 0 0 0 10px rgba(59,130,246,0); }
+    100% { box-shadow: 0 0 0 0 rgba(59,130,246,0); }
+}
+
+.pulse {
+    animation: pulse 2s infinite;
+}
+</style>
+</head>
+
+<body class="bg-gray-900 text-white min-h-screen flex items-center justify-center">
+
+<div class="w-full max-w-xl bg-gray-800 rounded-2xl shadow-2xl p-6 space-y-6">
+
+    <!-- Header -->
+    <div class="text-center">
+        <h1 class="text-3xl font-bold text-blue-400">CradleSync</h1>
+        <p class="text-gray-400">Smart Baby Cradle Controller</p>
+    </div>
+
+    <!-- Status -->
+    <div class="flex justify-between items-center bg-gray-700 p-3 rounded-xl">
+        <span>Status</span>
+        <span id="status" class="font-semibold pulse text-green-400">Checking...</span>
+    </div>
+
+    <!-- Power -->
+    <div class="flex justify-between items-center">
+        <span class="text-lg">Power</span>
+        <div id="toggle" class="toggle" onclick="togglePower()">
+            <div class="toggle-circle"></div>
+        </div>
+    </div>
+
+    <!-- Mode -->
+    <div>
+        <label class="block mb-2">Mode</label>
+        <select id="modeSelect"
+                onchange="setMode(this.value)"
+                class="w-full bg-gray-700 p-2 rounded-xl">
+            <option value="manual">Manual</option>
+            <option value="gentle">Gentle</option>
+            <option value="sleep">Sleep Mode</option>
+        </select>
+    </div>
+
+    <!-- Speed (Only Manual Mode) -->
+    <div id="speedContainer" class="visible-smooth">
+        <label class="block mb-2">Speed</label>
+        <input id="speedSlider" type="range" min="0" max="255" value="100"
+               class="w-full accent-blue-500"
+               oninput="setSpeed(this.value)">
+        <div class="text-right text-sm text-gray-400">
+            <span id="speedValue">100</span>
+        </div>
+    </div>
+
+    <!-- Timer -->
+    <div>
+        <label class="block mb-2">Timer (minutes)</label>
+        <input id="timerInput" type="number" min="1" max="120" value="10"
+               class="w-full bg-gray-700 p-2 rounded-xl">
+
+        <button id="timerBtn" onclick="setTimer()"
+                class="mt-2 w-full bg-blue-500 py-2 rounded-xl hover:bg-blue-600 active:scale-95 disabled:bg-gray-600 disabled:cursor-not-allowed">
+            Start Timer
+        </button>
+    </div>
+
+    <!-- COUNTDOWN -->
+    <div class="text-center text-gray-300 text-lg">
+        Remaining Time: <span id="timerDisplay">--:--</span>
+    </div>
+
+    <!-- Emergency -->
+    <button onclick="emergencyStop()"
+            class="w-full bg-red-600 py-3 rounded-xl font-bold text-lg hover:bg-red-700 active:scale-95">
+        EMERGENCY STOP
+    </button>
+
+</div>
+
+<script>
+
+let power = false;
+let countdownInterval = null;
+
+// Toggle Power
+function togglePower() {
+    power = !power;
+
+    let toggle = document.getElementById("toggle");
+    let timerBtn = document.getElementById("timerBtn");
+
+    if (power) {
+        toggle.classList.add("active-toggle");
+        timerBtn.disabled = false;
+    } else {
+        toggle.classList.remove("active-toggle");
+        timerBtn.disabled = true;
+    }
+
+    fetch(`/set-power/?state=${power}`);
+}
+
+// Speed
+function setSpeed(val) {
+    document.getElementById("speedValue").innerText = val;
+    fetch(`/set-speed/?speed=${val}`);
+}
+
+// Mode
+function setMode(mode) {
+    handleModeUI(mode);
+    fetch(`/set-mode/?mode=${mode}`);
+}
+
+// Timer
+function setTimer() {
+    let time = document.getElementById("timerInput").value;
+    fetch(`/set-timer/?time=${time}`);
+}
+
+// Emergency
+function emergencyStop() {
+    fetch(`/emergency-stop/`);
+    alert("Emergency Stop Activated!");
+}
+
+// Mode UI
+function handleModeUI(mode) {
+    let container = document.getElementById("speedContainer");
+
+    if (mode === "manual") {
+        container.classList.remove("hidden-smooth");
+        container.classList.add("visible-smooth");
+    } else {
+        container.classList.remove("visible-smooth");
+        container.classList.add("hidden-smooth");
+    }
+}
+
+
+// 🧠 COUNTDOWN FUNCTION
+function startCountdown(seconds) {
+
+    clearInterval(countdownInterval);
+
+    function update() {
+
+        if (seconds <= 0) {
+            document.getElementById("timerDisplay").innerText = "00:00";
+            clearInterval(countdownInterval);
+            return;
+        }
+
+        let mins = Math.floor(seconds / 60);
+        let secs = seconds % 60;
+
+        document.getElementById("timerDisplay").innerText =
+            `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+        seconds--;
+    }
+
+    update();
+    countdownInterval = setInterval(update, 1000);
+}
+
+
+// 🔁 Sync UI + TIMER
+setInterval(() => {
+    fetch('/get-state/')
+    .then(res => res.json())
+    .then(data => {
+
+        // Status
+        let status = document.getElementById("status");
+
+        if (data.connected) {
+            status.innerText = "Connected";
+            status.classList.remove("text-red-400");
+            status.classList.add("text-green-400");
+        } else {
+            status.innerText = "Offline";
+            status.classList.remove("text-green-400");
+            status.classList.add("text-red-400");
+        }
+
+        // Power
+        let toggle = document.getElementById("toggle");
+        let timerBtn = document.getElementById("timerBtn");
+
+        if (data.power) {
+            toggle.classList.add("active-toggle");
+            timerBtn.disabled = false;
+        } else {
+            toggle.classList.remove("active-toggle");
+            timerBtn.disabled = true;
+        }
+
+        // Speed
+        document.getElementById("speedValue").innerText = data.speed;
+        document.getElementById("speedSlider").value = data.speed;
+
+        // Mode
+        document.getElementById("modeSelect").value = data.mode;
+        handleModeUI(data.mode);
+
+        // ⏱️ TIMER SYNC (IMPORTANT)
+        if (data.power && data.remaining > 0) {
+            startCountdown(data.remaining);
+        } else {
+            clearInterval(countdownInterval);
+            document.getElementById("timerDisplay").innerText = "--:--";
+        }
+
+    });
+}, 2000);
+
+</script>
+
+</body>
+</html>
